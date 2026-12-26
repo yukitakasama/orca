@@ -1,0 +1,56 @@
+name: scratch mac fast path
+on:
+  push:
+    branches: [nwparker/scratch-mac-adhoc-check]
+permissions:
+  contents: read
+jobs:
+  mac:
+    name: ${{ matrix.job }} ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, macos-15-intel]
+        job: [identity, real-app, content, update, memory]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      ORCA_TELEMETRY_DISABLED: '1'
+      DO_NOT_TRACK: '1'
+      GH_TOKEN: ${{ github.token }}
+      NEW: v1.4.324-adhoc.20261226075353
+      OLD: v1.4.324-adhoc.20261226011026
+      TARGET_TAG: v1.4.324-adhoc.20261226075353
+      JOB: ${{ matrix.job }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: scratch-mac, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Fetch builds
+        run: |
+          case "$(uname -m)" in arm64) sfx=arm64-mac.zip;; *) sfx=mac.zip;; esac
+          get() { # name tag repo
+            mkdir -p "$RUNNER_TEMP/dl/$1" "$RUNNER_TEMP/$1"
+            gh release download "$2" -R "$3" -p "Orca-${2#v}-$sfx" -D "$RUNNER_TEMP/dl/$1"
+            ditto -xk "$RUNNER_TEMP/dl/$1/Orca-${2#v}-$sfx" "$RUNNER_TEMP/$1"
+          }
+          [ "$JOB" = update ] || get new "$NEW" stablyai/orca-adhoc
+          case "$JOB" in content|memory|update) get old "$OLD" stablyai/orca-adhoc;; identity) get base v1.4.323 stablyai/orca;; esac
+          sw_vers; uname -m; sysctl -n machdep.cpu.brand_string
+          ls -d /Applications/Orca.app 2>/dev/null || true
+      - name: Check
+        run: |
+          T=$RUNNER_TEMP
+          case "$JOB" in
+            identity) node scratch-mac/identity.mjs "$T/base/Orca.app" "$T/new/Orca.app";;
+            real-app)
+              export ORCA_BACKGROUND_LAUNCH=1
+              node scratch-mac/real-app.mjs "$T/new/Orca.app/Contents/MacOS/Orca" "$(ls "$T"/new/Orca.app/Contents/Resources/bin/orca* | grep -E '/orca(-ide)?$' | head -1)" "$HOME/Library/Application Support/orca";;
+            content) VISIBLE=1 node scratch-mac/ui.mjs content "$T/out" "old=$T/old/Orca.app" "new=$T/new/Orca.app";;
+            memory) VISIBLE=1 REPS=5 node scratch-mac/ui.mjs memory "$T/out" "old=$T/old/Orca.app" "new=$T/new/Orca.app";;
+            update) ditto "$T/old/Orca.app" /Applications/Orca.app; VISIBLE=1 node scratch-mac/ui.mjs update "$T/out" "old=/Applications/Orca.app";;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ matrix.job }}-${{ matrix.os }}", path: "${{ runner.temp }}/out", if-no-files-found: ignore }
