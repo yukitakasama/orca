@@ -69,24 +69,24 @@ async function shot(name) { const r = await cdp.ev(`(() => { const r = __t.eleme
 async function content(label, dir) {
   wipe(); const h = await start(dir), res = {}
   log('##', label, 'visibility', await cdp.ev('document.visibilityState'), 'size', await cdp.ev('__t.cols+"x"+__t.rows+" scrollback "+__t.options.scrollback'))
-  const cases = { narrower: [[900, 820]], wider: [[1400, 820]], shorter: [[1300, 520]], 'narrow then wide': [[850, 700], [1380, 820]], direct: null }
+  const cases = { narrower: [[900, 820]], wider: [[1400, 820]], shorter: [[1300, 520]], 'narrow then wide': [[850, 700], [1380, 820]], direct: null, ...(process.env.EXPLAIN ? { 'skip narrow': [[1380, 820]] } : {}) }
   let i = 0
   for (const [name, sizes] of Object.entries(cases)) for (const round of [1, 2]) {
     if (process.env.ONLY && !process.env.ONLY.split('|').includes(name)) continue
-    i++; await size(1300, 820); await settle(); s = 500 + i; const f = `${TMP}/c${i}.txt`; fs.writeFileSync(f, lines(9000)); const mark = `END${i}${i}`
-    const armed = cdp.ev(`new Promise((res) => { const t0 = performance.now(); const d = __t.onWriteParsed(() => { const b = __t.buffer.active; let hit = false; for (let y = Math.max(0, b.baseY + b.cursorY - 3); y <= b.baseY + b.cursorY; y++) if (b.getLine(y)?.translateToString(true).startsWith('${mark}')) hit = true; if (!hit) return; d.dispose(); const loose = ${LOOSE}; window.__done = performance.now(); window.__rs = null; const e = __t.onResize(() => { window.__rs ??= [Math.round(performance.now() - __done), ${LOOSE}]; e.dispose() }); if (${!sizes}) { const c = __t.cols, r = __t.rows; __t.resize(c - 37, r); __t.resize(c + 11, r - 3); __t.resize(c, r) } res(loose) }) })`)
+    i++; await size(1300, 820); await settle(); s = name === 'skip narrow' ? 508 : 500 + i; const f = `${TMP}/c${i}.txt`; fs.writeFileSync(f, lines(9000)); const mark = `END${i}${i}`
+    const armed = cdp.ev(`new Promise((res) => { const t0 = performance.now(); const d = __t.onWriteParsed(() => { const b = __t.buffer.active; let hit = false; for (let y = Math.max(0, b.baseY + b.cursorY - 3); y <= b.baseY + b.cursorY; y++) if (b.getLine(y)?.translateToString(true).startsWith('${mark}')) hit = true; if (!hit) return; d.dispose(); const loose = ${LOOSE}; window.__done = performance.now(); window.__rs = null; window.__cols = []; const e2 = __t.onResize((q) => __cols.push(q.cols + 'x' + q.rows)); setTimeout(() => e2.dispose(), 4000); const e = __t.onResize(() => { window.__rs ??= [Math.round(performance.now() - __done), ${LOOSE}]; e.dispose() }); if (${!sizes}) { const c = __t.cols, r = __t.rows; __t.resize(c - 37, r); __t.resize(c + 11, r - 3); __t.resize(c, r) } res(loose) }) })`)
     armed.catch(() => {}); await sleep(100)
     sendLater(h, `sh -c "cat ${f}; printf 'END%s\\n' ${i}${i}; read x"`)
     const loose = await Promise.race([armed, sleep(90000).then(() => 'timeout')])
     if (loose === 'timeout') { ok(`${label} ${name} ${round}: burst finished`, false); send(h, 'x'); continue }
-    for (const [w, hh] of sizes ?? []) { await size(w, hh); if (sizes.length > 1) await sleep(60) }
+    for (const [w, hh] of sizes ?? []) { await size(w, hh); if (sizes.length > 1) await waitFor(() => cdp.ev(`!!window.__rs`), 5000, 5) }
     await sleep(1200); await settle(); const d = await cdp.ev(DUMP), shots = []; const hid = await cdp.ev(`(() => { __t.options.cursorBlink = false; const out = [], r = __t.element.getBoundingClientRect(); for (let x = r.x + 8; x < r.right - 8; x += 40) for (let y = r.y + 8; y < r.bottom - 8; y += 30) for (let k = 0; k < 6; k++) { const e = document.elementFromPoint(x, y); if (!e || __t.element.contains(e) || e.contains(__t.element)) break; let q = e; while (q.parentElement && !q.parentElement.contains(__t.element)) q = q.parentElement; out.push(q.innerText?.slice(0, 40)); q.style.setProperty('display', 'none', 'important') } return out })()`); if (hid.length) log('hid', JSON.stringify(hid))
     for (const p of [0, 0.25, 0.5, 0.75, 1]) { await cdp.ev(`new Promise((r) => { __t.scrollToLine(Math.round(__t.buffer.active.baseY * ${p})); setTimeout(r, 350) })`); shots.push(await shot(`${label}/${i}-${p * 100}`)) }
     const box = await cdp.ev(`(() => { const r = __t.element.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`), before = await cdp.ev('__t.buffer.active.viewportY')
     await cdp.cmd('Input.dispatchMouseEvent', { type: 'mouseWheel', x: box[0], y: box[1], deltaX: 0, deltaY: -1500 }); await sleep(500); const after = await cdp.ev('__t.buffer.active.viewportY')
     await cdp.ev('__t.scrollToBottom()'); const again = await cdp.ev(DUMP)
     res[`${name} ${round}`] = { ...d, shots, stable: JSON.stringify(again.lines) === JSON.stringify(d.lines) }
-    log(name, round, `unpacked at end ${loose}, first resize ${JSON.stringify(await cdp.ev('window.__rs'))} (ms, unpacked), ${d.cols}x${d.rows}, ${d.lines.length} lines, wheel ${before}->${after}`); if (after >= before) ok(`${label} wheel scrolls back`, false)
+    log(name, round, `unpacked at end ${loose}, first resize ${JSON.stringify(await cdp.ev('window.__rs'))} (ms, unpacked), steps ${JSON.stringify(await cdp.ev('window.__cols'))}, ${d.cols}x${d.rows}, ${d.lines.length} lines, wheel ${before}->${after}`); if (after >= before) ok(`${label} wheel scrolls back`, false)
     send(h, 'x'); await sleep(400)
   }
   const m = await say(h, 'R1'); if (!m) log('no answer:', read(h).slice(-700)); await quit(); const h2 = await start(dir); ok(`${label}: shell survives quit and reopen`, (await say(h2, 'R2')) === m, m); if (bad) log('terminals', JSON.stringify(terms()).slice(0, 900), read(h2).slice(-500)); await quit(); await endDaemon(); return res
