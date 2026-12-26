@@ -11,9 +11,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26, macos-15-intel]
-        job: [update, content]
+        job: [update, content, memory]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    timeout-minutes: 90
     env:
       ORCA_TELEMETRY_DISABLED: '1'
       DO_NOT_TRACK: '1'
@@ -47,8 +47,8 @@ jobs:
             real-app)
               export ORCA_BACKGROUND_LAUNCH=1
               node scratch-mac/real-app.mjs "$T/new/Orca.app/Contents/MacOS/Orca" "$(ls "$T"/new/Orca.app/Contents/Resources/bin/orca* | grep -E '/orca(-ide)?$' | head -1)" "$HOME/Library/Application Support/orca";;
-            content) SAVE=1 ONLY="shorter|wider" VISIBLE=1 node scratch-mac/ui.mjs content "$T/out" "old=$T/old/Orca.app" "new=$T/new/Orca.app" "old2=$T/old/Orca.app";;
-            memory) VISIBLE=1 REPS=5 node scratch-mac/ui.mjs memory "$T/out" "old=$T/old/Orca.app" "new=$T/new/Orca.app";;
+            content) SAVE=1 VISIBLE=1 node scratch-mac/ui.mjs content "$T/out" "old=$T/old/Orca.app" "new=$T/new/Orca.app";;
+            memory) LONG=1 VISIBLE=1 REPS=3 node scratch-mac/ui.mjs memory "$T/out" "old=$T/old/Orca.app" "new=$T/new/Orca.app";;
             update) ditto "$T/old/Orca.app" /Applications/Orca.app; VISIBLE=1 node scratch-mac/ui.mjs update "$T/out" "old=/Applications/Orca.app";;
           esac
       - uses: actions/upload-artifact@v4
