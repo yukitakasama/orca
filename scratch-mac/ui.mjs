@@ -52,6 +52,11 @@ async function endDaemon() {
   await new Promise((res) => { const s = net.connect(r.socketPath ?? `${UD}/daemon/daemon-v${r.v}.sock`); s.on('error', res); s.on('close', res); setTimeout(res, 5000); s.setEncoding('utf8'); s.on('connect', () => s.write(JSON.stringify({ type: 'hello', version: r.v, token, clientId: 'end-' + Math.random(), role: 'control' }) + '\n')); s.once('data', () => s.write(JSON.stringify({ id: 'q', type: 'shutdown', payload: { killSessions: true } }) + '\n')) })
   if (!(await waitFor(() => !alive(r.pid), 10000))) { process.kill(r.pid, 'SIGTERM'); await waitFor(() => !alive(r.pid), 10000) }
 }
+async function rpc(type, payload) {
+  const r = live(), token = fs.readFileSync(`${UD}/daemon/daemon-v${r.v}.token`, 'utf8').trim()
+  return new Promise((res, rej) => { const s = net.connect(r.socketPath ?? `${UD}/daemon/daemon-v${r.v}.sock`); let b = ''; const t = setTimeout(() => { s.destroy(); rej(new Error('rpc timeout ' + type)) }, 15000); s.setEncoding('utf8'); s.on('error', rej); s.on('connect', () => s.write(JSON.stringify({ type: 'hello', version: r.v, token, clientId: 'check-' + Math.random(), role: 'control' }) + '\n')); s.on('data', (c) => { b += c; let i; while ((i = b.indexOf('\n')) >= 0) { const m = JSON.parse(b.slice(0, i)); b = b.slice(i + 1); if (m.type === 'hello') { if (!m.ok) return rej(new Error(m.error)); s.write(JSON.stringify({ id: 'q1', type, payload }) + '\n') } else if (m.id === 'q1') { clearTimeout(t); s.destroy(); m.ok === false ? rej(new Error(JSON.stringify(m))) : res(m.payload) } } }) })
+}
+async function kept() { const all = (await rpc('listSessions', {})).sessions.filter((x) => x.isAlive !== false), o = []; for (const x of all) { const g = (await rpc('getSnapshot', { sessionId: x.sessionId })).snapshot, t = (g.scrollbackAnsi + '\n' + g.snapshotAnsi).replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, ''); o.push({ ids: [...new Set([...t.matchAll(/(?:^|\n|\r)L(\d+) /g)].map((m) => +m[1]))].sort((a, b) => a - b), pid: x.pid, cols: g.cols }) } return o.sort((a, b) => b.ids.length - a.ids.length)[0] }
 const wipe = () => fs.rmSync(UD, { recursive: true, force: true })
 let s = 7; const rnd = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }, n = (k) => Math.floor(rnd() * k), pick = (a) => a[n(a.length)]
 const W = ['alpha', 'bravo', '日本語', 'é', '✓', '─│┌┐', '😀', 'x', '0123456789', 'the quick brown fox'], C = ['31', '1;34', '38;5;208', '48;2;10;40;90', '7', '3', '4', '0', '22;39']
@@ -60,7 +65,7 @@ const lines = (count) => { let o = ''; for (let i = 0; i < count; i++) { o += `L
 const DUMP = `(() => { const b = __t.buffer.active, o = []; for (let y = 0; y < b.length; y++) { const l = b.getLine(y); let q = l.isWrapped ? '~' : '|'; for (let x = 0; x < l.length; x++) { const c = l.getCell(x); q += c.getChars() + ',' + c.getWidth() + ',' + c.getFgColorMode() + c.getFgColor() + ',' + c.getBgColorMode() + c.getBgColor() + ',' + [c.isBold(), c.isDim(), c.isItalic(), c.isUnderline(), c.isInverse()].map(Number).join('') + ';' } o.push(q) } return { cols: __t.cols, rows: __t.rows, base: b.baseY, x: b.cursorX, y: b.cursorY, first: b.getLine(0).translateToString(true).slice(0, 40), lines: o } })()`
 const LOOSE = `(() => { const b = __t._core?._bufferService?.buffer ?? __t._core?.buffer; return b?._looseLines ?? null })()`
 const settle = async () => { let p = ''; return waitFor(async () => { const c = await cdp.ev('__t.cols+"x"+__t.rows+":"+__t.buffer.active.length'); const d = c === p; p = c; return d }, 15000, 500) }
-async function shot() { const r = await cdp.ev(`(() => { const r = __t.element.querySelector('.xterm-screen').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } })()`); return createHash('sha256').update((await cdp.cmd('Page.captureScreenshot', { format: 'png', clip: { ...r, scale: 1 } })).data).digest('hex').slice(0, 16) }
+async function shot(name) { const r = await cdp.ev(`(() => { const r = __t.element.querySelector('.xterm-screen').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } })()`); const { data } = await cdp.cmd('Page.captureScreenshot', { format: 'png', clip: { ...r, scale: 1 } }); if (process.env.SAVE) { fs.mkdirSync(path.dirname(`${OUT}/${name}`), { recursive: true }); fs.writeFileSync(`${OUT}/${name}.png`, Buffer.from(data, 'base64')) } return createHash('sha256').update(data).digest('hex').slice(0, 16) }
 async function content(label, dir) {
   wipe(); const h = await start(dir), res = {}
   log('##', label, 'visibility', await cdp.ev('document.visibilityState'), 'size', await cdp.ev('__t.cols+"x"+__t.rows+" scrollback "+__t.options.scrollback'))
@@ -76,7 +81,7 @@ async function content(label, dir) {
     if (loose === 'timeout') { ok(`${label} ${name} ${round}: burst finished`, false); send(h, 'x'); continue }
     for (const [w, hh] of sizes ?? []) { await size(w, hh); if (sizes.length > 1) await sleep(60) }
     await sleep(1200); await settle(); const d = await cdp.ev(DUMP), shots = []
-    for (const p of [0, 0.25, 0.5, 0.75, 1]) { await cdp.ev(`new Promise((r) => { __t.scrollToLine(Math.round(__t.buffer.active.baseY * ${p})); setTimeout(r, 350) })`); shots.push(await shot()) }
+    for (const p of [0, 0.25, 0.5, 0.75, 1]) { await cdp.ev(`new Promise((r) => { __t.scrollToLine(Math.round(__t.buffer.active.baseY * ${p})); setTimeout(r, 350) })`); shots.push(await shot(`${label}/${i}-${p * 100}`)) }
     const box = await cdp.ev(`(() => { const r = __t.element.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`), before = await cdp.ev('__t.buffer.active.viewportY')
     await cdp.cmd('Input.dispatchMouseEvent', { type: 'mouseWheel', x: box[0], y: box[1], deltaX: 0, deltaY: -1500 }); await sleep(500); const after = await cdp.ev('__t.buffer.active.viewportY')
     await cdp.ev('__t.scrollToBottom()'); const again = await cdp.ev(DUMP)
@@ -117,7 +122,7 @@ try {
     wipe(); const h = await start(dir); const from = await cdp.ev('window.api.updater.getVersion()'); log('running', from)
     s = 42; fs.writeFileSync(`${TMP}/u.txt`, lines(3000)); send(h, 'export KEEP=survivor'); send(h, `clear; cat ${TMP}/u.txt`); await sleep(3000); const m1 = await say(h, 'U1')
     const two = cli('terminal', 'create', '--title', 'ticker').result?.terminal?.handle; if (two) { await sleep(3000); send(two, 'i=0; while :; do echo tick-$i; i=$((i+1)); sleep 1; done') }
-    ok('second terminal opened', !!two); await sleep(5000); const d0 = live().pid
+    ok('second terminal opened', !!two); const last = (t) => Math.max(-1, ...[...read(t).matchAll(/tick-(\d+)/g)].map((x) => +x[1])); ok('program is running before the update', !!(await waitFor(() => last(two) > 2, 20000)), `tick ${last(two)}`); const k0 = await kept(); log('kept before', k0.ids.length, k0.ids[0], k0.ids.at(-1), 'cols', k0.cols, 'pid', k0.pid); const d0 = live().pid
     const st = () => cdp.ev('window.api.updater.getStatus()')
     await cdp.ev(`void window.api.updater.check({ channel: 'adhoc', targetTag: '${target}' })`); let v = await waitFor(async () => { const x = await st(); return ['available', 'downloaded', 'error', 'not-available'].includes(x.state) && x }, 90000, 500); log('check', JSON.stringify(v).slice(0, 300)); ok('update offered', v?.state === 'available' || v?.state === 'downloaded')
     if (v?.state === 'available') { await cdp.ev('void window.api.updater.download()'); v = await waitFor(async () => { const x = await st(); return ['downloaded', 'error'].includes(x.state) && x }, 600000, 1000) } log('download', JSON.stringify(v).slice(0, 300)); ok('update downloaded', v?.state === 'downloaded')
@@ -126,11 +131,12 @@ try {
     const ver = execFileSync('/usr/bin/defaults', ['read', `${dir}/Contents/Info`, 'CFBundleShortVersionString'], { encoding: 'utf8' }).trim(); ok('installed version', ver === want, ver)
     const v1 = spawnSync('codesign', ['--verify', '--deep', '--strict', dir], { encoding: 'utf8' }); ok('updated app signature', v1.status === 0, v1.stderr)
     await waitFor(live, 60000); const got = await waitFor(() => { const x = terms(); return x.length >= 2 && x.every((y) => y.connected) && x }, 90000, 1000); ok('both terminals are back', !!got, JSON.stringify(terms().map((x) => [x.handle, x.connected, x.title]))); log('daemon', d0, '->', live()?.pid)
-    let shell, tick; for (const x of got ?? []) { const t = read(x.handle); if (/tick-\d+/.test(t)) tick = x.handle; else shell = x.handle }
-    ok('same shell with its variables', shell && (await say(shell, 'U2')) === m1, m1); const last = () => Math.max(-1, ...[...read(tick).matchAll(/tick-(\d+)/g)].map((x) => +x[1])); const a = tick ? last() : -1; await sleep(4000); ok('running program kept going', tick && last() > a && a > 5, `tick ${a} -> ${tick ? last() : '-'}`)
+    const tick = (got ?? []).find((x) => /ticker/.test(x.title))?.handle, shell = (got ?? []).find((x) => x.handle !== tick)?.handle; log('titles', JSON.stringify((got ?? []).map((x) => x.title)))
+    const s2 = shell && (await say(shell, 'U2')); ok('same shell with its variables', s2 === m1, `${m1} ${s2}`); const a = tick ? last(tick) : -1; await sleep(4000); const z = tick ? last(tick) : -1; ok('running program kept going', z > a && a > 5, `tick ${a} -> ${z}`); if (!(z > a)) log('ticker says', tick && read(tick).slice(-900))
+    const k1 = await kept(); ok('earlier output kept', k1.ids.length >= k0.ids.length - 60 && k1.ids.at(-1) === 2999, `${k0.ids.length} lines ${k0.ids[0]}-${k0.ids.at(-1)} -> ${k1.ids.length} lines ${k1.ids[0]}-${k1.ids.at(-1)}, cols ${k0.cols} -> ${k1.cols}`)
     if (next) { process.kill(next, 'SIGTERM'); await waitFor(() => !alive(next), 30000); await sleep(2000) }
-    const h3 = await start(dir); ok('version seen by the app', (await cdp.ev('window.api.updater.getVersion()')) === want); ok('terminals work after another restart', (await waitFor(async () => { for (const x of terms()) if (!/tick-\d+/.test(read(x.handle)) && (await say(x.handle, 'U3')) === m1) return true }, 60000)) === true)
-    const scr = []; for (const x of terms()) scr.push(read(x.handle, '--limit', '4000')); ok('earlier output kept', scr.some((x) => /L2999 /.test(x) && /L2500 /.test(x))); await quit(); await endDaemon()
+    const h3 = await start(dir); ok('version seen by the app', (await cdp.ev('window.api.updater.getVersion()')) === want); ok('terminals work after another restart', (await waitFor(async () => { for (const x of terms()) if (!/ticker/.test(x.title) && (await say(x.handle, 'U3')) === m1) return true }, 60000)) === true)
+    await quit(); await endDaemon()
   }
 } catch (e) { bad++; log('ERROR', e.stack) } finally { try { if (app && !app.gone) await quit() } catch {} try { await endDaemon() } catch {} }
 if (bad) for (const f of fs.readdirSync(TMP).filter((x) => x.startsWith('app-')).slice(-2)) console.log('app log', fs.readFileSync(`${TMP}/${f}`, 'utf8').split('\n').filter((x) => /error|fail|updater/i.test(x) && !/dbus/.test(x)).slice(-12).join('\n').slice(0, 2500))
