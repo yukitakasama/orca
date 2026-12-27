@@ -9,6 +9,7 @@ import {
   normalizeAgentDefaultSurface,
   normalizeNativeChatProviderChoices
 } from '../../../shared/native-chat/settings/native-chat-providers'
+import { normalizeOpenCode2ChatSurface } from '../../../shared/native-chat/settings/opencode2-chat-surface'
 import { resolveNestedWorkerMaxDepth } from '../../../shared/orchestration/workers/nested-worker-depth'
 import { sanitizeAgentLaunchProfileUpdates } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { normalizeTerminalQuickCommands } from '../../../shared/terminal/quick-commands/terminal-quick-commands'
@@ -138,6 +139,11 @@ export function updateSettings(
   if ('nativeChatProviders' in updates) {
     sanitizedUpdates.nativeChatProviders = normalizeNativeChatProviderChoices(
       updates.nativeChatProviders
+    )
+  }
+  if ('openCode2ChatSurface' in updates) {
+    sanitizedUpdates.openCode2ChatSurface = normalizeOpenCode2ChatSurface(
+      updates.openCode2ChatSurface
     )
   }
   if ('worktreeVisibilityDefaults' in updates) {

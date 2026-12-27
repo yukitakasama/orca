@@ -33,6 +33,7 @@ import {
   taskFolderRootsFromStore
 } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { registerLazyNativeChatHandlers } from '../lazy-native-chat-handlers'
+import { registerOpenCode2EmbeddedHandlers } from '../opencode2-embedded/opencode2-embedded-ipc'
 import { registerLazyNativeChatFrameCaptureHandler } from '../../window/capture/lazy-native-chat-frame-capture'
 import { registerNotificationHandlers } from '../notifications/notifications'
 import { registerLazyBrowserHubHandlers } from '../browser/lazy-browser-hub-ipc'
@@ -275,6 +276,7 @@ export async function registerCoreHandlers(
       getTaskFolderRootsByWorkspaceId: () => taskFolderRootsFromStore(store),
       prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume
     })
+    registerOpenCode2EmbeddedHandlers(runtime)
     registerLazyNativeChatHandlers(ipcMain)
     registerLazyNativeChatFrameCaptureHandler()
     registerLazyClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {

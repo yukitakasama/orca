@@ -28,6 +28,7 @@ import {
   resolveAgentLaunchExecutionContext
 } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { launchStructuredAgentFromNewTab } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-structured-route'
+import { prepareOpenCode2EmbeddedLaunch } from '@/lib/agent-session/launch/opencode2-embedded/opencode2-embedded-launch'
 import { workspaceKindForWorktreeId } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
 import { launchOnceHostAnswered, routeNewTabLaunch } from './launch-agent-in-new-tab-host-agents'
 import type { AgentTabLaunchOutcome } from './launch-agent-in-new-tab-host-agents'
@@ -113,9 +114,18 @@ function openAgentInNewTab(
   }
   const { plan } = route
   if (plan?.route === 'structured-native-chat') {
-    const structured = launchStructuredAgentFromNewTab({
+    const embeddedOpenCode2 = prepareOpenCode2EmbeddedLaunch({
+      state: store,
+      agent,
       plan,
       worktreeId,
+      routePromptDelivery,
+      prompt: trimmedPrompt
+    })
+    const structured = launchStructuredAgentFromNewTab({
+      plan: embeddedOpenCode2?.plan ?? plan,
+      worktreeId,
+      ...(embeddedOpenCode2 ? { embeddedOpenCode2: embeddedOpenCode2.embedded } : {}),
       ...(args.focusIntent ? { focusIntent: args.focusIntent } : {}),
       ...(groupId ? { groupId } : {}),
       ...(beforeSurfaceOpen ? { beforeSurfaceOpen } : {}),

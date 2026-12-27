@@ -1,5 +1,4 @@
 import { Activity, memo, Suspense, useCallback, useMemo, useState } from 'react'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '@/store'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
@@ -26,8 +25,7 @@ import {
   type StructuredAgentSessionTab
 } from './native-chat-surface-slots'
 import { appStoreActions } from '@/store/actions'
-
-const NativeChatView = lazy(() => import('../../NativeChatView'))
+import { NativeChatOrOpenCode2Surface } from './NativeChatOrOpenCode2Surface'
 
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 const EMPTY_GROUPS: readonly TabGroup[] = []
@@ -179,7 +177,7 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
                 <ActivityPortalContainer visible={isActive}>
                   <Activity mode={effectsConnected ? 'visible' : 'hidden'}>
                     <Suspense fallback={null}>
-                      <NativeChatView
+                      <NativeChatOrOpenCode2Surface
                         mode="structured"
                         tabId={tab.id}
                         groupId={groupId}
@@ -188,6 +186,8 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
                         isVisible={isActive}
                         isFocusedGroup={isFocusedGroup}
                         target={target}
+                        worktreeId={tab.worktreeId}
+                        executionHostId={tab.executionHostId}
                       />
                     </Suspense>
                   </Activity>

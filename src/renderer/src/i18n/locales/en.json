@@ -1251,6 +1251,14 @@
         "turnOn": "Turn on",
         "turnOff": "Turn off",
         "toggle": "Use Chat UI by default"
+      },
+      "openCode2Surface": {
+        "title": "OpenCode 2 chat interface",
+        "description": "New OpenCode 2 chats open the official OpenCode 2 UI inside the pane. Switch any chat to Orca chat from its header.",
+        "embeddedDescription": "New OpenCode 2 chats open the official OpenCode 2 UI.",
+        "nativeDescription": "New OpenCode 2 chats open in Orca’s native chat UI.",
+        "useNative": "Use Orca chat",
+        "useEmbedded": "Use OpenCode 2 UI"
       }
     },
     "terminal": {
@@ -36757,5 +36765,21 @@
   "resetUndo": {
     "message": "{{setting}} reset to default",
     "undo": "Undo"
+  },
+  "opencode2": {
+    "embedded": {
+      "desktopOnly": "The OpenCode 2 UI is available only in the desktop app.",
+      "workspaceMissing": "The workspace folder could not be resolved.",
+      "startFailed": "OpenCode 2 could not start.",
+      "subtitle": "Official OpenCode 2 UI"
+    },
+    "switchToNative": {
+      "tooltip": "Continue this conversation in Orca chat",
+      "label": "Open Orca chat",
+      "notReady": "OpenCode 2 chat is not ready yet.",
+      "transcriptPending": "OpenCode 2 hasn't saved this conversation yet. Try again after it replies.",
+      "failed": "Could not switch to Orca chat. Close the tab or try again.",
+      "openFailed": "Could not open Orca chat for this conversation."
+    }
   }
 }

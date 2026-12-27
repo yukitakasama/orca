@@ -37,6 +37,7 @@ import { createWebKeybindingsApi } from './preload-api/keybindings/web-keybindin
 import { createMacosTccPromptsApi } from './preload-api/host-capabilities/web-macos-tcc-api'
 import { createWebMobileApi } from './preload-api/host-capabilities/web-mobile-api'
 import { createWebNativeChatApi } from './preload-api/agents/web-native-chat-api'
+import { createWebOpenCode2EmbeddedApi } from './preload-api/opencode2-embedded/web-opencode2-embedded-api'
 import { createNotificationsApi } from './preload-api/app/web-notifications-api'
 import { createWebOnboardingApi } from './preload-api/app/web-onboarding-api'
 import { createWebOrcaProfilesApi } from './preload-api/app/web-orca-profiles-api'
@@ -113,6 +114,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     ...createWebGithubCacheApi(),
     runtime: createWebRuntimeApi(),
     nativeChat: createWebNativeChatApi(),
+    openCode2Embedded: createWebOpenCode2EmbeddedApi(),
     speech: createWebSpeechApi(),
     runtimeEnvironments: createRuntimeEnvironmentsApi(),
     repos: createReposApi(),

@@ -13,6 +13,8 @@ import type { StructuredLaunchTerminal } from '@/lib/agent-session/launch/struct
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
 import { structuredLaunchTerminalFromOutcome } from '@/lib/agent-session/launch/structured-launch-terminal-outcome'
 import type { NativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import { markOpenCode2EmbeddedSession } from '@/lib/agent-session/launch/opencode2-embedded/embedded-session-marks'
+import { deliverOpenCode2EmbeddedInitialPrompt } from '@/lib/agent-session/launch/opencode2-embedded/opencode2-embedded-launch'
 
 type StructuredFromNewTab = {
   surface: AgentLaunchSurface
@@ -30,13 +32,34 @@ export function launchStructuredAgentFromNewTab(args: {
   beforeSurfaceOpen?: LaunchAgentInNewTabArgs['beforeSurfaceOpen']
   onHostDeclined?: () => StructuredLaunchTerminal
   openTerminal: (terminalPlan: AgentSessionLaunchPlan, activate?: false) => AgentTabLaunchOutcome
+  /** New OpenCode 2 chats open the official UI; the opening prompt goes to its server, not ACP. */
+  embeddedOpenCode2?: {
+    directory: string
+    prompt?: string
+    onPromptDelivered?: () => void
+  }
 }): StructuredFromNewTab | Extract<AgentTabLaunchOutcome, { refused: unknown }> | null {
-  const { plan, beforeSurfaceOpen } = args
+  const { plan, beforeSurfaceOpen, embeddedOpenCode2 } = args
   if (beforeSurfaceOpen?.({ kind: 'host-published' }) === false) {
     return null
   }
+  const launchPlan = embeddedOpenCode2
+    ? {
+        ...plan,
+        begin: (
+          hooks: Parameters<AgentSessionLaunchPlan['begin']>[0],
+          target?: Parameters<AgentSessionLaunchPlan['begin']>[1]
+        ) => {
+          const handle = plan.begin(hooks, target)
+          if (handle?.sessionId) {
+            markOpenCode2EmbeddedSession(handle.sessionId)
+          }
+          return handle
+        }
+      }
+    : plan
   const launch = beginStructuredAgentSessionProvisionalLaunch({
-    plan,
+    plan: launchPlan,
     hooks: {},
     ...(args.focusIntent ? { focusIntent: args.focusIntent } : {}),
     target: { worktreeId: args.worktreeId },
@@ -59,16 +82,37 @@ export function launchStructuredAgentFromNewTab(args: {
       )
     }
   })
-  return launch
-    ? {
-        surface: launch.tab
-          ? { kind: 'local-chat', tabId: launch.tab.id }
-          : { kind: 'host-published' },
-        pasteDraftAfterLaunch: false,
-        structuredSettlement: launch.settlement,
-        ...(launch.promptDeliveryResult
-          ? { promptDeliveryResult: launch.promptDeliveryResult }
-          : {})
+  if (!launch) {
+    return { refused: { delivered: false, failureNotified: true } }
+  }
+  let promptDeliveryResult = launch.promptDeliveryResult
+  if (embeddedOpenCode2) {
+    const embedded = embeddedOpenCode2
+    const initialDelivery = launch.settlement.then((settlement) => {
+      if (settlement.kind !== 'structured') {
+        return {
+          delivered: false,
+          failureNotified: settlement.kind === 'failed' && settlement.notified === true
+        }
       }
-    : { refused: { delivered: false, failureNotified: true } }
+      return deliverOpenCode2EmbeddedInitialPrompt({
+        sessionId: settlement.sessionId,
+        worktreeId: args.worktreeId,
+        directory: embedded.directory,
+        ...(embedded.prompt !== undefined ? { prompt: embedded.prompt } : {}),
+        ...(embedded.onPromptDelivered ? { onPromptDelivered: embedded.onPromptDelivered } : {})
+      })
+    })
+    if (embedded.prompt?.trim()) {
+      promptDeliveryResult = initialDelivery
+    } else {
+      void initialDelivery.catch(() => undefined)
+    }
+  }
+  return {
+    surface: launch.tab ? { kind: 'local-chat', tabId: launch.tab.id } : { kind: 'host-published' },
+    pasteDraftAfterLaunch: false,
+    structuredSettlement: launch.settlement,
+    ...(promptDeliveryResult ? { promptDeliveryResult } : {})
+  }
 }

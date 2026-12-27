@@ -15,6 +15,7 @@ import { ChatTurnActivitySetting } from './ChatTurnActivitySetting'
 import { getChatTurnActivityTitle } from './chat-turn-activity-search'
 import { getChatBehaviorTitle } from './chat-behavior-search'
 import { AgentDefaultSurfaceSection } from '../agents/surfaces/AgentDefaultSurfaceSection'
+import { OpenCode2ChatSurfaceSetting } from './OpenCode2ChatSurfaceSetting'
 import { ChatAgentLaunchSettings } from './ChatAgentLaunchSettings'
 import { getChatLaunchEntriesByKey } from './chat-launch-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -76,6 +77,11 @@ export function ChatSettingsSection({
               >
                 <AgentDefaultSurfaceSection settings={settings} presentation="switch" />
               </SearchableSetting>
+              <OpenCode2ChatSurfaceSetting
+                settings={settings}
+                updateSettings={updateSettings}
+                forceVisible={matchesSettingsSearch(query, [{ title }])}
+              />
               <SearchableSetting
                 {...launchEntries.agents}
                 id={launchEntries.agents.targetSectionId}

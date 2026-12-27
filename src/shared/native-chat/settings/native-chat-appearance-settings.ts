@@ -1,5 +1,6 @@
 import type { NativeChatSendShortcut } from '../input/composer/native-chat-send-shortcut'
 import type { NativeChatProviderChoices } from './native-chat-providers'
+import type { OpenCode2ChatSurface } from './opencode2-chat-surface'
 import type { PromptSuggestionPredictorConfig } from '../prompt-suggestions/prompt-suggestion-predictor-config'
 
 export type NativeChatAppearanceSettings = {
@@ -33,6 +34,8 @@ export type NativeChatGlobalSettings = {
   antigravityChatNaming?: boolean
   /** Explicit per-agent overrides of the default surface. */
   nativeChatProviders?: NativeChatProviderChoices
+  /** Interactive OpenCode 2 chats use the official embedded UI unless set to 'native'. */
+  openCode2ChatSurface?: OpenCode2ChatSurface
   /** Own sends bring the latest into view; off keeps a reader who scrolled up in place. Absent means on. */
   nativeChatScrollToLatestOnSend?: boolean
   /** With `mod-enter` or `shift-enter`, that chord sends and Enter adds a line. Absent means `enter`. */
